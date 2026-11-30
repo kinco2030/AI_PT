@@ -61,7 +61,7 @@ RULES: dict[Exercise, Rule] = {
 }
 
 VISIBILITY = 0.45
-MAX_FRAME_GAP = 0.38
+MAX_FRAME_GAP = 1.2   # [수정] Gradio 웹 스트리밍 지연 시 동작 초기화 방지 (0.38 -> 1.2)
 POSITION_HOLD = 0.12
 FAULT_HOLD = 0.20
 
@@ -125,3 +125,5 @@ class VisionResult:
     is_correction: bool
     rep_completed: bool
     rejections: dict[str, int]
+    target_reps: int = 0            # [추가] 설정된 목표 횟수
+    is_target_reached: bool = False # [추가] 목표 횟수 달성 여부
