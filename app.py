@@ -21,7 +21,14 @@ from vision import VisionEngine
 #  공통 CSS
 # ══════════════════════════════════════════════
 APP_CSS = """
-.gradio-container { max-width: 1240px !important; background: #f4f6f8; }
+.gradio-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 100vh;
+    box-sizing: border-box;
+    padding: 18px clamp(16px, 2.5vw, 40px) !important;
+    background: #f4f6f8;
+}
 #app-title { text-align: center; margin-bottom: 8px; }
 #app-title h1 {
     color: #0f172a !important;
@@ -32,8 +39,13 @@ APP_CSS = """
     color: #334155 !important;
     text-shadow: 1px 1px 4px rgba(15, 23, 42, 0.22) !important;
 }
-#camera-stack { position: relative; min-height: 410px; }
-#camera-panel { min-height: 410px; border-radius: 18px; overflow: hidden; }
+#camera-stack { position: relative; min-height: min(68vh, 720px); }
+#camera-panel {
+    height: min(68vh, 720px) !important;
+    min-height: min(68vh, 720px);
+    border-radius: 18px;
+    overflow: hidden;
+}
 #camera-overlay {
     position: absolute !important;
     top: 0 !important;
@@ -46,13 +58,59 @@ APP_CSS = """
     pointer-events: none !important;
     border-radius: 18px;
     overflow: hidden;
-    background: #0f172a !important;
+    background: transparent !important;
 }
 #camera-overlay img {
     width: 100% !important;
     height: 100% !important;
     object-fit: contain !important;
 }
+#workout-layout { align-items: stretch; }
+#workout-side-panel { min-width: 300px; }
+#camera-controls {
+    align-items: center;
+    margin-top: 12px;
+    padding: 16px;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+#camera-rep-progress {
+    align-items: center;
+    margin-top: 12px;
+    padding: 10px 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    background: #ffffff;
+}
+#live-rep-count h2 {
+    margin: 0;
+    color: #0f172a !important;
+    font-size: clamp(30px, 3vw, 42px);
+    font-weight: 800;
+}
+#live-rep-bar, #live-rep-bar p {
+    color: #0f172a !important;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+#workout-control-heading h3, #set-timer-heading h3 {
+    margin: 0;
+    color: #0f172a !important;
+    font-size: 1.2rem;
+    font-weight: 800;
+}
+#set-progress, #set-visual, #set-progress p, #set-visual p {
+    color: #0f172a !important;
+    font-size: 1rem;
+    font-weight: 700;
+}
+#camera-controls button {
+    min-height: 46px;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+}
+#history-charts .plot-container { min-height: 300px; }
 #metric-card { background: #fff; border-radius: 14px; padding: 14px; text-align: center; }
 #timer-display {
     font-size: 1.5rem;
@@ -238,6 +296,10 @@ def begin_workout(selected: str, goal: int, is_demo: bool, voice_on: bool, curre
             f"## 0 / {goal_int} 회",
             bar_md,
             "데모 모드로 진행 중입니다.",
+            0,
+            0,
+            "00:00",
+            "—",
             tts_msg,
         )
     return (
@@ -247,6 +309,10 @@ def begin_workout(selected: str, goal: int, is_demo: bool, voice_on: bool, curre
         f"## 0 / {goal_int} 회",
         bar_md,
         "카메라 정면에 전신이 보이도록 서 주세요.",
+        0,
+        0,
+        "00:00",
+        "—",
         tts_msg,
     )
 
@@ -299,7 +365,7 @@ def finish_workout(selected: str, goal: int, voice_on: bool, current: dict, cal_
         n,
         acc,
         f"{sec // 60:02}:{sec % 60:02}",
-        n,
+        "—",
         rows,
         tts_msg,
         cal_state,
@@ -348,7 +414,7 @@ def demo_tick(is_demo: bool, goal: int, voice_on: bool, current: dict):
         n,
         round(100 * n / goal_int),
         f"{seconds // 60:02}:{seconds % 60:02}",
-        n,
+        gr.skip(),
         tts_msg,
     )
 
@@ -424,7 +490,7 @@ def stream_pose(frame_rgb, is_demo: bool, voice_on: bool, selected: str, goal: i
         res.accuracy,
         res.reps,
         f"{seconds // 60:02}:{seconds % 60:02}",
-        res.reps,
+        gr.skip(),
         tts_msg,
         current,
     )
@@ -606,8 +672,8 @@ def make_app():
                     with gr.Column(scale=1, min_width=150):
                         demo_mode = gr.Checkbox(value=False, label="데모 모드 (카메라 없이)")
 
-                with gr.Row():
-                    with gr.Column(scale=3, min_width=580):
+                with gr.Row(elem_id="workout-layout"):
+                    with gr.Column(scale=3, min_width=0):
                         with gr.Column(elem_id="camera-stack"):
                             webcam_in = gr.Image(
                                 value=None,
@@ -615,14 +681,14 @@ def make_app():
                                 sources=["webcam"],
                                 streaming=True,
                                 type="numpy",
-                                height=410,
+                                height=620,
                                 elem_id="camera-panel",
                             )
                             webcam_out = gr.Image(
                                 value=None,
                                 label="실시간 AI 자세 분석 화면",
                                 type="numpy",
-                                height=410,
+                                height=620,
                                 visible=False,
                                 show_label=False,
                                 elem_id="camera-overlay",
@@ -630,47 +696,63 @@ def make_app():
                         status = gr.Markdown(
                             "**대기 중** · 데모 모드에서는 카메라 없이도 시작 버튼으로 막대/음성 코칭을 테스트할 수 있어요."
                         )
+                        with gr.Row(elem_id="camera-rep-progress"):
+                            count = gr.Markdown("## 0 / 12 회", elem_id="live-rep-count")
+                            rep_bar = gr.Markdown(
+                                _rep_progress_md(0, 12),
+                                elem_id="live-rep-bar",
+                            )
+                        with gr.Row(elem_id="camera-controls"):
+                            with gr.Column(scale=1):
+                                gr.Markdown("### 운동 제어", elem_id="workout-control-heading")
+                                with gr.Row():
+                                    start_btn = gr.Button("운동 시작", variant="primary")
+                                    stop_btn = gr.Button("운동 종료")
+                            with gr.Column(scale=2):
+                                gr.Markdown(
+                                    "### ⏱️ 세트 & 휴식 타이머",
+                                    elem_id="set-timer-heading",
+                                )
+                                with gr.Row():
+                                    st_timer_disp = gr.Markdown(
+                                        "준비 완료 · 세트 완료 시 휴식 타이머 시작",
+                                        elem_id="timer-display",
+                                    )
+                                    st_progress = gr.Markdown(
+                                        "세트 0 / 3",
+                                        elem_id="set-progress",
+                                    )
+                                with gr.Row():
+                                    st_set_visual = gr.Markdown(
+                                        "⬜ ⬜ ⬜",
+                                        elem_id="set-visual",
+                                    )
+                                    st_complete_btn = gr.Button("✅ 세트 완료", variant="secondary")
+                                    st_reset_btn = gr.Button("🔄 세트 초기화")
 
-                    with gr.Column(scale=1, min_width=260):
-                        gr.Markdown("### 오늘의 운동")
-                        count = gr.Markdown("## 0 / 12 회", elem_id="metric-card")
-                        rep_bar = gr.Markdown(_rep_progress_md(0, 12))
+                    with gr.Column(scale=1, min_width=300, elem_id="workout-side-panel"):
+                        gr.Markdown("### 운동 지표")
+                        with gr.Row():
+                            total = gr.Number(value=0, label="총 반복 횟수", interactive=False)
+                            accuracy = gr.Number(value=0, label="자세 정확도 (%)", interactive=False)
+                        with gr.Row():
+                            elapsed = gr.Textbox(value="00:00", label="운동 시간", interactive=False)
+                            streak = gr.Textbox(value="—", label="연속 성공", interactive=False)
+                        gr.Markdown("---\n### 오늘의 운동")
                         phase = gr.Markdown("**준비 완료**")
                         feedback = gr.Markdown("카메라를 정면에 두고 전신이 보이게 서 주세요.")
-                        with gr.Row():
-                            start_btn = gr.Button("운동 시작", variant="primary")
-                            stop_btn = gr.Button("운동 종료")
 
-                        gr.Markdown("---\n### ⏱️ 세트 & 휴식 타이머")
-                        st_timer_disp = gr.Markdown(
-                            "준비 완료 · 세트 완료 시 휴식 타이머 시작",
-                            elem_id="timer-display",
-                        )
-                        st_progress = gr.Markdown("세트 0 / 3")
-                        st_set_visual = gr.Markdown("⬜ ⬜ ⬜")
-                        with gr.Row():
-                            st_complete_btn = gr.Button("✅ 세트 완료", variant="secondary")
-                            st_reset_btn = gr.Button("🔄 세트 초기화")
-
-                gr.Markdown("## 운동 대시보드")
-                with gr.Row():
-                    total = gr.Number(value=0, label="총 반복 횟수", interactive=False)
-                    accuracy = gr.Number(value=0, label="자세 정확도 (%)", interactive=False)
-                    elapsed = gr.Textbox(value="00:00", label="운동 시간", interactive=False)
-                    streak = gr.Number(value=0, label="연속 성공", interactive=False)
-                with gr.Row():
-                    history = gr.Dataframe(
-                        headers=["운동", "목표", "완료", "정확도"],
-                        value=[],
-                        label="이번 세션 기록",
-                        interactive=False,
-                    )
-                    gr.Markdown(
-                        "### 자세 팁\n\n"
-                        "- **스쿼트 · 팔굽혀펴기**: 웹캠 정면에 전신이 보이도록 서 주세요.\n"
-                        "- **윗몸일으키기**: 웹캠 오른쪽 측면이 보이도록 자세를 잡아 주세요.\n"
-                        "- 통증이 느껴지면 즉시 운동을 멈추세요."
-                    )
+                gr.Markdown("## 📈 운동 통계 시각화")
+                gr.Markdown("통계 그래프와 누적 기록을 표시할 UI 영역입니다.")
+                with gr.Row(elem_id="history-charts"):
+                    reps_plot = gr.Plot(label="날짜별 성공 반복 횟수")
+                    accuracy_plot = gr.Plot(label="날짜별 자세 정확도")
+                history = gr.Dataframe(
+                    headers=["운동", "목표", "완료", "정확도"],
+                    value=[],
+                    label="이번 세션 기록",
+                    interactive=False,
+                )
 
             # ── Tab 2: 운동 달력 ─────────────────────────
             with gr.Tab("📅 운동 달력"):
@@ -693,7 +775,19 @@ def make_app():
         start_btn.click(
             begin_workout,
             inputs=[exercise, reps_goal, demo_mode, voice, workout_state],
-            outputs=[workout_state, status, phase, count, rep_bar, feedback, tts_box],
+            outputs=[
+                workout_state,
+                status,
+                phase,
+                count,
+                rep_bar,
+                feedback,
+                total,
+                accuracy,
+                elapsed,
+                streak,
+                tts_box,
+            ],
         )
         stop_btn.click(
             finish_workout,
